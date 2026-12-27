@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concursa - Jugador</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #4338ca; color: white; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 1rem; box-sizing: border-box; }
+    .card { width: 100%; max-width: 420px; background: white; color: #1e1b4b; padding: 1.5rem; border-radius: 16px; text-align: center; }
+    input { width: 100%; padding: 0.85rem; margin-bottom: 0.8rem; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 1rem; box-sizing: border-box; text-align: center; }
+    .primary-btn { width: 100%; padding: 0.9rem; background: #1e1b4b; color: white; border: none; border-radius: 10px; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
+    .error { color: #dc2626; font-weight: bold; margin-top: 0.5rem; min-height: 1.2rem; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; margin-top: 1rem; }
+    .ans-btn { border: none; border-radius: 14px; color: white; font-size: 1.8rem; font-weight: bold; padding: 2rem 0.5rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
+    .ans-btn span { font-size: 0.9rem; }
+    .ans-0 { background: #e11d48; }
+    .ans-1 { background: #2563eb; }
+    .ans-2 { background: #d97706; }
+    .ans-3 { background: #16a34a; }
+    .result-box { padding: 1.5rem; border-radius: 12px; color: white; font-weight: bold; }
+    .ok { background: #16a34a; }
+    .bad { background: #e11d48; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Concursa</h1>
+
+    <!-- Formulario para entrar -->
+    <div id="joinView">
+      <input id="pinInput" type="text" placeholder="PIN del juego" maxlength="6" />
+      <input id="nameInput" type="text" placeholder="Tu nombre o apodo" maxlength="20" />
+      <button class="primary-btn" id="joinBtn">Entrar</button>
+      <div class="error" id="errorMsg"></div>
+    </div>
+
+    <!-- Esperando -->
+    <div id="waitingView" style="display: none;">
+      <h2 id="waitingTitle">¡Estás dentro!</h2>
+      <p id="waitingSub">Espera a que el anfitrión inicie la partida.</p>
+    </div>
+
+    <!-- Botones de respuesta -->
+    <div id="answerView" style="display: none;">
+      <h3 id="qHeader">Elige tu respuesta</h3>
+      <div class="btn-grid">
+        <button class="ans-btn ans-0" onclick="sendAnswer(0)">▲<span id="lbl0"></span></button>
+        <button class="ans-btn ans-1" onclick="sendAnswer(1)">◆<span id="lbl1"></span></button>
+        <button class="ans-btn ans-2" onclick="sendAnswer(2)">●<span id="lbl2"></span></button>
+        <button class="ans-btn ans-3" onclick="sendAnswer(3)">■<span id="lbl3"></span></button>
+      </div>
+    </div>
+
+    <!-- Resultado de la pregunta -->
+    <div id="resultView" style="display: none;">
+      <div id="resultBox" class="result-box"></div>
+      <p>Puntaje total: <strong id="totalScore">0</strong> pts</p>
+      <p>Posición actual: <strong id="currentRank">#1</strong></p>
+    </div>
+
+    <!-- Fin del juego -->
+    <div id="finalView" style="display: none;">
+      <h2>¡Fin de la partida!</h2>
+      <p>Tu posición final: <strong id="finalRank"></strong></p>
+      <p>Puntaje: <strong id="finalScore"></strong> pts</p>
+      <button class="primary-btn" onclick="location.reload()">Jugar otra vez</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let myNickname = '';
+
+    // Si el jugador entra desde el código QR (?pin=123456), llenar el PIN solo
+    const urlParams = new URLSearchParams(window.location.search);
+    const pinFromUrl = urlParams.get('pin');
+    if (pinFromUrl) {
+      document.getElementById('pinInput').value = pinFromUrl;
+      document.getElementById('nameInput').focus();
+    }
+
+    const show = (id) => {
+      ['joinView', 'waitingView', 'answerView', 'resultView', 'finalView'].forEach(v => {
+        document.getElementById(v).style.display = v === id ? 'block' : 'none';
+      });
+    };
+
+    document.getElementById('joinBtn').addEventListener('click', () => {
+      document.getElementById('errorMsg').textContent = '';
+      socket.emit('player:join', {
+        pin: document.getElementById('pinInput').value,
+        nickname: document.getElementById('nameInput').value
+      });
+    });
+
+    function sendAnswer(optionIndex) {
+      socket.emit('player:answer', { optionIndex });
+    }
+
+    socket.on('player:error', ({ message }) => {
+      document.getElementById('errorMsg').textContent = message;
+    });
+
+    socket.on('player:joined', ({ nickname }) => {
+      myNickname = nickname;
+      document.getElementById('waitingTitle').textContent = `¡Hola, ${nickname}!`;
+      document.getElementById('waitingSub').textContent = 'Espera a que el anfitrión inicie la partida.';
+      show('waitingView');
+    });
+
+    socket.on('game:question', ({ questionNumber, totalQuestions, options }) => {
+      document.getElementById('qHeader').textContent = `Pregunta ${questionNumber}/${totalQuestions}`;
+      options.forEach((opt, i) => {
+        document.getElementById(`lbl${i}`).textContent = opt;
+      });
+      show('answerView');
+    });
+
+    socket.on('player:answer_received', () => {
+      document.getElementById('waitingTitle').textContent = '¡Respuesta enviada!';
+      document.getElementById('waitingSub').textContent = 'Esperando a que termine el tiempo...';
+      show('waitingView');
+    });
+
+    socket.on('player:question_result', ({ answered, correct, pointsEarned, totalScore, rank }) => {
+      const box = document.getElementById('resultBox');
+      if (!answered) {
+        box.className = 'result-box bad';
+        box.textContent = 'Se acabó el tiempo (+0 pts)';
+      } else if (correct) {
+        box.className = 'result-box ok';
+        box.textContent = `¡Correcto! +${pointsEarned} pts`;
+      } else {
+        box.className = 'result-box bad';
+        box.textContent = 'Incorrecto (+0 pts)';
+      }
+      document.getElementById('totalScore').textContent = totalScore;
+      document.getElementById('currentRank').textContent = `#${rank}`;
+      show('resultView');
+    });
+
+    socket.on('game:finished', ({ leaderboard }) => {
+      const me = leaderboard.find(p => p.nickname === myNickname);
+      document.getElementById('finalRank').textContent = me ? `#${me.rank}` : '-';
+      document.getElementById('finalScore').textContent = me ? me.score : 0;
+      show('finalView');
+    });
+  </script>
+</body>
+</html>
